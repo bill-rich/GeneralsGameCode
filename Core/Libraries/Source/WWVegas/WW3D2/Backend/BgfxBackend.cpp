@@ -4237,6 +4237,7 @@ void BgfxBackend::Initialize(void * hwnd, int /*width*/, int /*height*/)
     g_device.presentOffsetX = 0;
     g_device.presentOffsetY = 0;
     g_device.letterboxActive = false;
+    DX8Wrapper::GenOnline_Log("[DISPLAY] bgfx starts at %dx%d", g_device.width, g_device.height);
     WWDEBUG_SAY(("[BgfxBackend] Using main game window %p (%dx%d) for bgfx.",
                  g_device.window, g_device.width, g_device.height));
 
@@ -5872,6 +5873,8 @@ void BgfxBackend::Begin_Scene()
                 WWDEBUG_SAY(("[BgfxBackend] Present resize: swap %dx%d -> %dx%d, content %dx%d -> %dx%d, letterbox=%d.",
                              g_device.swapWidth, g_device.swapHeight, sw, sh,
                              g_device.width, g_device.height, cw, ch, (int)active));
+                // the real rendered size, for checking the resolution on scaled desktops from a release log
+                DX8Wrapper::GenOnline_Log("[DISPLAY] bgfx renders %dx%d (swapchain %dx%d, letterbox %d)", cw, ch, sw, sh, (int)active);
                 if (contentChanged)
                 {
                     DestroySceneFramebuffer();
