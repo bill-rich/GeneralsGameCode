@@ -102,6 +102,7 @@ protected:
 
 	char* peek() const;
 	void releaseBuffer();
+	void shareBufferOf(const AsciiString& stringSrc); ///< m_data must be null
 	void ensureUniqueBufferOfSize(int numCharsNeeded, Bool preserveData, const char* strToCpy, const char* strToCat);
 
 public:

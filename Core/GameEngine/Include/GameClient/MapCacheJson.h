@@ -29,7 +29,8 @@
 
 #if defined(GENONLINE)
 
-enum { MAP_CACHE_JSON_VERSION = 2 };
+// 3: files written before the AsciiString reference count fix can hold garbage template names; rebuild them
+enum { MAP_CACHE_JSON_VERSION = 3 };
 
 /// A map of mapcache.json with its path in the portable Maps\ or UserData\Maps\ form.
 struct MapCacheJsonMap

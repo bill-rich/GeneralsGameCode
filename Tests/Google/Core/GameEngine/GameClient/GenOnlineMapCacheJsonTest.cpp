@@ -136,9 +136,10 @@ TEST(GenOnlineMapCacheJson, RejectsADamagedFile)
 		text.substr(0, text.size() / 2),
 		"[]",
 		"{\"version\":1,\"maps\":[]}",
-		"{\"version\":2,\"maps\":{}}",
-		"{\"version\":2,\"maps\":[{\"path\":\"UserData\\\\Maps\\\\a\\\\a.map\"}]}",
-		"{\"version\":2,\"maps\":[{\"path\":\"\xC3\"}]}",
+		"{\"version\":2,\"maps\":[]}",
+		"{\"version\":3,\"maps\":{}}",
+		"{\"version\":3,\"maps\":[{\"path\":\"UserData\\\\Maps\\\\a\\\\a.map\"}]}",
+		"{\"version\":3,\"maps\":[{\"path\":\"\xC3\"}]}",
 		wrongType,
 	};
 

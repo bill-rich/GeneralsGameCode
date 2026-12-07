@@ -45,6 +45,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "Common/CriticalSection.h"
+#include <climits>
 #include "ICU/utf8.h"
 
 #if defined(GENONLINE)
@@ -132,12 +133,29 @@ static StringCaseInfo getStringCaseInfo(const char *str)
 } // namespace
 
 // -----------------------------------------------------
-AsciiString::AsciiString(const AsciiString& stringSrc) : m_data(stringSrc.m_data)
+AsciiString::AsciiString(const AsciiString& stringSrc) : m_data(nullptr)
 {
 	ScopedCriticalSection scopedCriticalSection(TheAsciiStringCriticalSection);
-	if (m_data)
-		++m_data->m_refCount;
+	shareBufferOf(stringSrc);
 	validate();
+}
+
+// -----------------------------------------------------
+// GenOnline @fix 07/12/2026 The reference count is 16 bits. Past 65535 copies of one buffer it wrapped to
+// zero, and the next release freed a buffer still in use: parsing about 1000 user maps copies the same
+// template name for every supply pile. A copy that would overflow takes its own buffer instead.
+void AsciiString::shareBufferOf(const AsciiString& stringSrc)
+{
+	if (stringSrc.m_data == nullptr)
+		return;
+	if (stringSrc.m_data->m_refCount == USHRT_MAX)
+	{
+		const char* src = stringSrc.m_data->peek();
+		ensureUniqueBufferOfSize(strlen(src) + 1, false, src, nullptr);
+		return;
+	}
+	m_data = stringSrc.m_data;
+	++m_data->m_refCount;
 }
 
 // -----------------------------------------------------
@@ -272,9 +290,7 @@ void AsciiString::set(const AsciiString& stringSrc)
 	if (&stringSrc != this)
 	{
 		releaseBuffer();
-		m_data = stringSrc.m_data;
-		if (m_data)
-			++m_data->m_refCount;
+		shareBufferOf(stringSrc);
 	}
 	validate();
 }
