@@ -624,27 +624,19 @@ struct OptionsResolution { int w; int h; };
 
 extern SDL_Window *TheSDL3Window;
 
-// Pixels per window point. On Linux the window is created with SDL_WINDOW_HIGH_PIXEL_DENSITY, so on a
-// scaled desktop the game resolution is the window size in pixels and window sizes in points are divided
-// by this. Elsewhere everything stays in points.
-static float GameWindowPixelDensity()
-{
-#if defined(__linux__)
-	if (TheSDL3Window != nullptr)
-	{
-		const float density = SDL_GetWindowPixelDensity(TheSDL3Window);
-		if (density > 0.0f)
-		{
-			return density;
-		}
-	}
-#endif
-	return 1.0f;
-}
-
+// Sizes a window in game resolution units. On Linux the window has SDL_WINDOW_HIGH_PIXEL_DENSITY, so on a scaled
+// desktop the game resolution is the window size in pixels and SDL takes the size in points: divide by the density.
+// Elsewhere everything stays in points. SDL rounds, so read the real size back with GetGameWindowSize.
 static void SetGameWindowSize(int pixelW, int pixelH)
 {
-	const float density = GameWindowPixelDensity();
+	float density = 1.0f;
+#if defined(__linux__)
+	const float windowDensity = SDL_GetWindowPixelDensity(TheSDL3Window);
+	if (windowDensity > 0.0f)
+	{
+		density = windowDensity;
+	}
+#endif
 	SDL_SetWindowSize(TheSDL3Window, (int)std::lround(pixelW / density), (int)std::lround(pixelH / density));
 }
 
@@ -845,6 +837,17 @@ Bool W3DDisplay::setDisplayMode( UnsignedInt xres, UnsignedInt yres, UnsignedInt
 			SDL_SetWindowFullscreen(TheSDL3Window, false);
 			SetGameWindowSize((int)xres, (int)yres);
 			SDL_SyncWindow(TheSDL3Window);
+#if defined(__linux__)
+			// the pixel size after rounding through points is the size bgfx renders, so the game uses it
+			int realW = 0;
+			int realH = 0;
+			GetGameWindowSize(&realW, &realH);
+			if (realW > 0 && realH > 0)
+			{
+				xres = (UnsignedInt)realW;
+				yres = (UnsignedInt)realH;
+			}
+#endif
 		}
 		else
 		{
@@ -1306,8 +1309,11 @@ void W3DDisplay::init()
 					SDL_SetWindowPosition(TheSDL3Window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
 					SDL_SyncWindow(TheSDL3Window);
 				}
+#if !defined(__linux__)
 				else
+#endif
 				{
+					// Linux takes the real pixel size in windowed mode too: sizing through points can round it
 					int wPts = 0, hPts = 0;
 					GetGameWindowSize(&wPts, &hPts);
 					if (wPts > 0 && hPts > 0)
