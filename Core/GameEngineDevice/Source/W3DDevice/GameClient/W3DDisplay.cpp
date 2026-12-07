@@ -657,6 +657,17 @@ static void GetGameWindowSize(int *w, int *h)
 #endif
 }
 
+// One release log line with the window size in points and pixels next to what the game uses.
+static void LogGameWindow(const char *what, int gameW, int gameH)
+{
+	int pointW = 0, pointH = 0, pixelW = 0, pixelH = 0;
+	SDL_GetWindowSize(TheSDL3Window, &pointW, &pointH);
+	SDL_GetWindowSizeInPixels(TheSDL3Window, &pixelW, &pixelH);
+	DX8Wrapper::GenOnline_Log("[DISPLAY] %s: game %dx%d, window %dx%d points, %dx%d pixels, density %.2f, fullscreen %d",
+		what, gameW, gameH, pointW, pointH, pixelW, pixelH, SDL_GetWindowPixelDensity(TheSDL3Window),
+		(SDL_GetWindowFlags(TheSDL3Window) & SDL_WINDOW_FULLSCREEN) != 0 ? 1 : 0);
+}
+
 // The desktop size in game resolution units (pixels on Linux, points elsewhere).
 static bool GetGameDesktopSize(int *w, int *h)
 {
@@ -711,6 +722,14 @@ static int Build_Options_Resolution_List(OptionsResolution * out, int cap)
 		++n;
 	}
 	DEBUG_LOG(("Options resolution list: %d entries (desktop %dx%d)", n, maxW, maxH));
+	static int loggedW = 0;
+	static int loggedH = 0;
+	if (maxW != loggedW || maxH != loggedH)  // the menus ask for this list often, log it once per desktop size
+	{
+		DX8Wrapper::GenOnline_Log("[DISPLAY] resolution list: %d entries, largest %dx%d (the desktop)", n, maxW, maxH);
+		loggedW = maxW;
+		loggedH = maxH;
+	}
 	return n;
 }
 #endif
@@ -858,6 +877,7 @@ Bool W3DDisplay::setDisplayMode( UnsignedInt xres, UnsignedInt yres, UnsignedInt
 			SDL_SetWindowFullscreen(TheSDL3Window, true);
 			SDL_SyncWindow(TheSDL3Window);
 		}
+		LogGameWindow(windowed ? "mode change, windowed" : "mode change, fullscreen", (int)xres, (int)yres);
 	}
 #endif
 	if (WW3D_ERROR_OK == WW3D::Set_Device_Resolution(xres,yres,bitdepth,windowed,true))
@@ -1298,6 +1318,7 @@ void W3DDisplay::init()
 						TheWritableGlobalData->m_yResolution = hPts;
 					}
 				}
+				LogGameWindow("startup", (int)getWidth(), (int)getHeight());
 			}
 #endif
 #if defined(GENONLINE)
