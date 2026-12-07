@@ -61,9 +61,20 @@ TEST(AsciiString, CopiesPastTheReferenceCountLimitStayValid)
 	copies.reserve(70000);
 	for (int i = 0; i < 70000; ++i)
 		copies.push_back(original);
+	// past the limit a copy owns its buffer; without the fix every copy shares the original's
+	EXPECT_NE(copies.back().str(), original.str());
 	AsciiString assigned;
 	assigned.set(original);
 	copies.clear();
 	EXPECT_STREQ(original.str(), "SupplyDock");
 	EXPECT_STREQ(assigned.str(), "SupplyDock");
+}
+
+TEST(UnicodeString, CopiesPastTheReferenceCountLimitStayValid)
+{
+	const UnicodeString original(L"SupplyDock");
+	std::vector<UnicodeString> copies(70000, original);
+	EXPECT_NE(copies.back().str(), original.str());
+	copies.clear();
+	EXPECT_EQ(original.compare(L"SupplyDock"), 0);
 }

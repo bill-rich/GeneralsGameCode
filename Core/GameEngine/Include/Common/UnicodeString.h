@@ -109,6 +109,7 @@ protected:
 
 	WideChar* peek() const;
 	void releaseBuffer();
+	void shareBufferOf(const UnicodeString& stringSrc); ///< m_data must be null
 	void ensureUniqueBufferOfSize(int numCharsNeeded, Bool preserveData, const WideChar* strToCpy, const WideChar* strToCat);
 
 public:
