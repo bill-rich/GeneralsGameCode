@@ -1435,6 +1435,16 @@ UnsignedInt GlobalData::generateExeCRC()
 	DEBUG_LOG(("Fake EXE CRC is 0x%8.8X", exeCRC.get()));
 
 #else
+	// Test builds of one commit for different platforms have different executables. GENONLINE_CROSSPLAY_EXE_CRC
+	// (hex) stands in for the executable part so they can join each other; the version and scripts still count.
+	const char *crossplayExeCRC = getenv("GENONLINE_CROSSPLAY_EXE_CRC");
+	if (crossplayExeCRC != nullptr && crossplayExeCRC[0] != '\0')
+	{
+		const UnsignedInt crossplayValue = (UnsignedInt)strtoul(crossplayExeCRC, nullptr, 16);
+		exeCRC.computeCRC(&crossplayValue, sizeof(crossplayValue));
+		DEBUG_LOG(("Crossplay EXE CRC is 0x%8.8X", exeCRC.get()));
+	}
+	else
 	{
 		Char buffer[ _MAX_PATH ];
 		GetModuleFileName( nullptr, buffer, sizeof( buffer ) );
@@ -1487,6 +1497,13 @@ UnsignedInt GlobalData::generateExeCRC()
 	}
 
 	DEBUG_LOG(("EXE+Version(%d.%d)+SCB CRC is 0x%8.8X", version >> 16, version & 0xffff, exeCRC.get()));
+#if defined(GENONLINE)
+	// the raw value shows a mistyped override; an empty one is not used, so it is not reported
+	const char *crossplayLog = getenv("GENONLINE_CROSSPLAY_EXE_CRC");
+	const bool crossplayUsed = crossplayLog != nullptr && crossplayLog[0] != '\0';
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[CRC] exe CRC 0x%8.8X%s%s%s", exeCRC.get(),
+		crossplayUsed ? " (crossplay override \"" : "", crossplayUsed ? crossplayLog : "", crossplayUsed ? "\")" : "");
+#endif
 
 	return exeCRC.get();
 }

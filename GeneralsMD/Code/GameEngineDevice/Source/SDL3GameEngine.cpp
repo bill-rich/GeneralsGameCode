@@ -236,6 +236,7 @@ void SDL3GameEngine::pollSDL3Events()
 			case SDL_EVENT_WINDOW_MOUSE_ENTER:
 			case SDL_EVENT_WINDOW_MOUSE_LEAVE:
 			case SDL_EVENT_WINDOW_RESIZED:
+			case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
 				handleWindowEvent(event.window);
 				break;
 
@@ -390,6 +391,32 @@ void SDL3GameEngine::handleWindowEvent(const SDL_WindowEvent &event)
 				TheMouse->onCursorMovedOutside();
 			}
 		}
+	}
+	else if (event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED)
+	{
+#if defined(__linux__)
+		// The Linux game resolution is the window size in pixels (SDL_WINDOW_HIGH_PIXEL_DENSITY). Moving to a monitor
+		// with another scale, a scale change, or a fullscreen window mapped after startup changes the pixel size; follow
+		// it, or bgfx renders at the new size while the game draws at the old one. Once per size, so a mode that SDL
+		// cannot match exactly cannot bounce.
+		static int s_lastW = 0;
+		static int s_lastH = 0;
+		int w = 0;
+		int h = 0;
+		SDL_GetWindowSizeInPixels(m_sdlWindow, &w, &h);
+		// remember every size seen, also the ones that need no change, so a later return to a size is followed
+		if (w > 0 && h > 0 && (w != s_lastW || h != s_lastH))
+		{
+			s_lastW = w;
+			s_lastH = h;
+			if (TheDisplay != NULL && (w != (Int)TheDisplay->getWidth() || h != (Int)TheDisplay->getHeight())
+				&& TheDisplay->setDisplayMode(w, h, TheDisplay->getBitDepth(), TheDisplay->getWindowed()))
+			{
+				TheWritableGlobalData->m_xResolution = TheDisplay->getWidth();
+				TheWritableGlobalData->m_yResolution = TheDisplay->getHeight();
+			}
+		}
+#endif
 	}
 	else if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
 	{
