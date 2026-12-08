@@ -859,17 +859,26 @@ Bool W3DDisplay::setDisplayMode( UnsignedInt xres, UnsignedInt yres, UnsignedInt
 			const SDL_DisplayID display = SDL_GetDisplayForWindow(TheSDL3Window);
 			SDL_DisplayMode mode;
 			bool isDesktopSize = false;
+			int searchW = (int)xres;
+			int searchH = (int)yres;
 #if defined(__linux__)
 			// The native size in pixels is the desktop itself; a mode search would match it in points.
 			int desktopW = 0;
 			int desktopH = 0;
 			isDesktopSize = GetGameDesktopSize(&desktopW, &desktopH) && desktopW == (int)xres && desktopH == (int)yres;
+			// the game size is in pixels and the mode search takes points
+			const SDL_DisplayMode *desktopMode = SDL_GetDesktopDisplayMode(display);
+			if (desktopMode != nullptr && desktopMode->pixel_density > 0.0f)
+			{
+				searchW = (int)std::lround(xres / desktopMode->pixel_density);
+				searchH = (int)std::lround(yres / desktopMode->pixel_density);
+			}
 #endif
 			if (isDesktopSize)
 			{
 				SDL_SetWindowFullscreenMode(TheSDL3Window, nullptr);
 			}
-			else if (SDL_GetClosestFullscreenDisplayMode(display, (int)xres, (int)yres, 0.0f, false, &mode))
+			else if (SDL_GetClosestFullscreenDisplayMode(display, searchW, searchH, 0.0f, false, &mode))
 			{
 				SDL_SetWindowFullscreenMode(TheSDL3Window, &mode);
 			}

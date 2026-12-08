@@ -404,12 +404,13 @@ void SDL3GameEngine::handleWindowEvent(const SDL_WindowEvent &event)
 		int w = 0;
 		int h = 0;
 		SDL_GetWindowSizeInPixels(m_sdlWindow, &w, &h);
-		if (TheDisplay != NULL && w > 0 && h > 0 && (w != s_lastW || h != s_lastH)
-			&& (w != (Int)TheDisplay->getWidth() || h != (Int)TheDisplay->getHeight()))
+		// remember every size seen, also the ones that need no change, so a later return to a size is followed
+		if (w > 0 && h > 0 && (w != s_lastW || h != s_lastH))
 		{
 			s_lastW = w;
 			s_lastH = h;
-			if (TheDisplay->setDisplayMode(w, h, TheDisplay->getBitDepth(), TheDisplay->getWindowed()))
+			if (TheDisplay != NULL && (w != (Int)TheDisplay->getWidth() || h != (Int)TheDisplay->getHeight())
+				&& TheDisplay->setDisplayMode(w, h, TheDisplay->getBitDepth(), TheDisplay->getWindowed()))
 			{
 				TheWritableGlobalData->m_xResolution = TheDisplay->getWidth();
 				TheWritableGlobalData->m_yResolution = TheDisplay->getHeight();
