@@ -1498,8 +1498,11 @@ UnsignedInt GlobalData::generateExeCRC()
 
 	DEBUG_LOG(("EXE+Version(%d.%d)+SCB CRC is 0x%8.8X", version >> 16, version & 0xffff, exeCRC.get()));
 #if defined(GENONLINE)
-	NetworkLog(ELogVerbosity::LOG_RELEASE, "[CRC] exe CRC 0x%8.8X%s", exeCRC.get(),
-		getenv("GENONLINE_CROSSPLAY_EXE_CRC") != nullptr ? " (crossplay override)" : "");
+	// the raw value shows a mistyped override; an empty one is not used, so it is not reported
+	const char *crossplayLog = getenv("GENONLINE_CROSSPLAY_EXE_CRC");
+	const bool crossplayUsed = crossplayLog != nullptr && crossplayLog[0] != '\0';
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[CRC] exe CRC 0x%8.8X%s%s%s", exeCRC.get(),
+		crossplayUsed ? " (crossplay override \"" : "", crossplayUsed ? crossplayLog : "", crossplayUsed ? "\")" : "");
 #endif
 
 	return exeCRC.get();
