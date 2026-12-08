@@ -677,6 +677,35 @@ static bool GetGameDesktopSize(int *w, int *h)
 	return true;
 }
 
+// Exclusive fullscreen at the closest mode to a game size; the desktop size itself uses the desktop mode.
+static void SetGameFullscreenMode(int xres, int yres)
+{
+	const SDL_DisplayID display = SDL_GetDisplayForWindow(TheSDL3Window);
+	SDL_DisplayMode mode;
+	bool isDesktopSize = false;
+#if defined(__linux__)
+	// The native size in pixels is the desktop itself; a mode search would match it in points. The other
+	// modes report a density of 1 (Wayland emulates them), so they are searched with the size as it is.
+	int desktopW = 0;
+	int desktopH = 0;
+	isDesktopSize = GetGameDesktopSize(&desktopW, &desktopH) && desktopW == xres && desktopH == yres;
+#endif
+	if (isDesktopSize)
+	{
+		SDL_SetWindowFullscreenMode(TheSDL3Window, nullptr);
+	}
+	else if (SDL_GetClosestFullscreenDisplayMode(display, xres, yres, 0.0f, false, &mode))
+	{
+		SDL_SetWindowFullscreenMode(TheSDL3Window, &mode);
+	}
+	else
+	{
+		SDL_SetWindowFullscreenMode(TheSDL3Window, nullptr);
+	}
+	SDL_SetWindowFullscreen(TheSDL3Window, true);
+	SDL_SyncWindow(TheSDL3Window);
+}
+
 static int Build_Options_Resolution_List(OptionsResolution * out, int cap)
 {
 	int maxW = 1920;
@@ -856,38 +885,7 @@ Bool W3DDisplay::setDisplayMode( UnsignedInt xres, UnsignedInt yres, UnsignedInt
 			// with nullptr (desktop fullscreen), which forces native resolution. Select the
 			// closest real fullscreen mode for the requested size and switch to exclusive
 			// fullscreen so non-native resolutions actually mode-switch and fill the screen.
-			const SDL_DisplayID display = SDL_GetDisplayForWindow(TheSDL3Window);
-			SDL_DisplayMode mode;
-			bool isDesktopSize = false;
-			int searchW = (int)xres;
-			int searchH = (int)yres;
-#if defined(__linux__)
-			// The native size in pixels is the desktop itself; a mode search would match it in points.
-			int desktopW = 0;
-			int desktopH = 0;
-			isDesktopSize = GetGameDesktopSize(&desktopW, &desktopH) && desktopW == (int)xres && desktopH == (int)yres;
-			// the game size is in pixels and the mode search takes points
-			const SDL_DisplayMode *desktopMode = SDL_GetDesktopDisplayMode(display);
-			if (desktopMode != nullptr && desktopMode->pixel_density > 0.0f)
-			{
-				searchW = (int)std::lround(xres / desktopMode->pixel_density);
-				searchH = (int)std::lround(yres / desktopMode->pixel_density);
-			}
-#endif
-			if (isDesktopSize)
-			{
-				SDL_SetWindowFullscreenMode(TheSDL3Window, nullptr);
-			}
-			else if (SDL_GetClosestFullscreenDisplayMode(display, searchW, searchH, 0.0f, false, &mode))
-			{
-				SDL_SetWindowFullscreenMode(TheSDL3Window, &mode);
-			}
-			else
-			{
-				SDL_SetWindowFullscreenMode(TheSDL3Window, nullptr);
-			}
-			SDL_SetWindowFullscreen(TheSDL3Window, true);
-			SDL_SyncWindow(TheSDL3Window);
+			SetGameFullscreenMode((int)xres, (int)yres);
 		}
 		LogGameWindow(windowed ? "mode change, windowed" : "mode change, fullscreen", (int)xres, (int)yres);
 	}
@@ -1322,6 +1320,17 @@ void W3DDisplay::init()
 				else
 #endif
 				{
+#if defined(__linux__)
+					// Fullscreen starts at the desktop size; switch to the saved resolution when it is another one,
+					// or the choice from the options never survives a restart.
+					int startW = 0, startH = 0;
+					GetGameWindowSize(&startW, &startH);
+					if (!TheGlobalData->m_windowed && getWidth() > 0 && getHeight() > 0
+						&& ((int)getWidth() != startW || (int)getHeight() != startH))
+					{
+						SetGameFullscreenMode((int)getWidth(), (int)getHeight());
+					}
+#endif
 					// Linux takes the real pixel size in windowed mode too: sizing through points can round it
 					int wPts = 0, hPts = 0;
 					GetGameWindowSize(&wPts, &hPts);

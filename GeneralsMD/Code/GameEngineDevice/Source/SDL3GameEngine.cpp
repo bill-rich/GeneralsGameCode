@@ -414,6 +414,19 @@ void SDL3GameEngine::handleWindowEvent(const SDL_WindowEvent &event)
 			{
 				TheWritableGlobalData->m_xResolution = TheDisplay->getWidth();
 				TheWritableGlobalData->m_yResolution = TheDisplay->getHeight();
+				// the same follow up as a resolution change from the options, or the screens keep the old layout
+				if (TheHeaderTemplateManager != nullptr)
+					TheHeaderTemplateManager->onResolutionChanged();
+				if (TheMouse != nullptr)
+					TheMouse->onResolutionChanged();
+				if (TheShell != nullptr)
+					TheShell->recreateWindowLayouts();
+				if (TheInGameUI != nullptr)
+				{
+					TheInGameUI->recreateControlBar();
+					TheInGameUI->refreshCustomUiResources();
+					TheInGameUI->calcUnitInfoScaleFactor();
+				}
 			}
 		}
 #endif
