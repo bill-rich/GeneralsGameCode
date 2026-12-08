@@ -106,7 +106,8 @@ static Bool shouldKeepRunningInBackground()
 
 SDL3GameEngine::SDL3GameEngine() :
 	m_sdlWindow(NULL),
-	m_textInputActive(false)
+	m_textInputActive(false),
+	m_layoutsNeedRebuild(false)
 {
 }
 
@@ -128,6 +129,9 @@ void SDL3GameEngine::reset()
 void SDL3GameEngine::update()
 {
 	pollSDL3Events();
+#if defined(__linux__)
+	rebuildLayoutsWhenIdle();  // here and not in the event pump: the score screen and load screen pump events inside their own loops
+#endif
 	GameEngine::update();
 
 	// TheSuperHackers @bugfix bobtista 13/07/2026 Idle while minimized like the Win32 engine did
@@ -216,6 +220,30 @@ static void requestApplicationQuit(GameEngine *engine)
 		}
 	}
 }
+
+#if defined(__linux__)
+// The menus rebuild for a resolution the window took by itself, as the options menu does after a change. Only with
+// the shell up and idle: in a match or a map load the rebuild would tear down and run again every screen on the
+// shell stack (the LAN lobby leaves and rejoins), and with the options open it would close them. Until then the
+// screens keep the old layout. shortcut: a match keeps its old layout to the end, as the options never change the
+// resolution in a match; rebuild the control bar there too if that matters.
+void SDL3GameEngine::rebuildLayoutsWhenIdle()
+{
+	if (!m_layoutsNeedRebuild || TheShell == nullptr || !TheShell->isShellActive() || TheShell->getOptionsLayout(FALSE) != nullptr
+		|| (TheGameLogic != nullptr && TheGameLogic->isLoadingMap()))
+	{
+		return;
+	}
+	m_layoutsNeedRebuild = false;
+	TheShell->recreateWindowLayouts();
+	if (TheInGameUI != nullptr)
+	{
+		TheInGameUI->recreateControlBar();
+		TheInGameUI->refreshCustomUiResources();
+		TheInGameUI->calcUnitInfoScaleFactor();
+	}
+}
+#endif
 
 void SDL3GameEngine::pollSDL3Events()
 {
@@ -409,23 +437,22 @@ void SDL3GameEngine::handleWindowEvent(const SDL_WindowEvent &event)
 		{
 			s_lastW = w;
 			s_lastH = h;
-			if (TheDisplay != NULL && (w != (Int)TheDisplay->getWidth() || h != (Int)TheDisplay->getHeight())
-				&& TheDisplay->setDisplayMode(w, h, TheDisplay->getBitDepth(), TheDisplay->getWindowed()))
+			if (TheDisplay != NULL && (w != (Int)TheDisplay->getWidth() || h != (Int)TheDisplay->getHeight()))
 			{
-				TheWritableGlobalData->m_xResolution = TheDisplay->getWidth();
-				TheWritableGlobalData->m_yResolution = TheDisplay->getHeight();
-				// the same follow up as a resolution change from the options, or the screens keep the old layout
-				if (TheHeaderTemplateManager != nullptr)
-					TheHeaderTemplateManager->onResolutionChanged();
-				if (TheMouse != nullptr)
-					TheMouse->onResolutionChanged();
-				if (TheShell != nullptr)
-					TheShell->recreateWindowLayouts();
-				if (TheInGameUI != nullptr)
+				if (TheDisplay->setDisplayMode(w, h, TheDisplay->getBitDepth(), TheDisplay->getWindowed()))
 				{
-					TheInGameUI->recreateControlBar();
-					TheInGameUI->refreshCustomUiResources();
-					TheInGameUI->calcUnitInfoScaleFactor();
+					TheWritableGlobalData->m_xResolution = TheDisplay->getWidth();
+					TheWritableGlobalData->m_yResolution = TheDisplay->getHeight();
+					if (TheHeaderTemplateManager != nullptr)
+						TheHeaderTemplateManager->onResolutionChanged();
+					if (TheMouse != nullptr)
+						TheMouse->onResolutionChanged();
+					m_layoutsNeedRebuild = true;
+				}
+				else
+				{
+					s_lastW = 0;  // a failed size is tried again when the window comes back to it
+					s_lastH = 0;
 				}
 			}
 		}
