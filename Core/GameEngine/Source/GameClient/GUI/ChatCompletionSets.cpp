@@ -86,6 +86,7 @@ void BuildGameSetupChatCommands(ChatCommandRegistry& commands)
 	commands.AddCommand(L"friendsonly");
 	commands.AddCommand(L"public");
 	commands.AddCommand(L"maxcameraheight");
+	commands.AddCommand(L"randomize");
 	commands.AddAlias(commands.AddCommand(L"steam"), L"advnet");
 	commands.AddCommand(L"setpassword");
 	int removePassword = commands.AddCommand(L"removepassword");

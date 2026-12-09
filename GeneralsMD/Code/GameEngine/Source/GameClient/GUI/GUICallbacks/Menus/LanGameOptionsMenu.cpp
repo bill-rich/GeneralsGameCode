@@ -124,7 +124,6 @@ static NameKeyType textEntryChatID = NAMEKEY_INVALID;
 static NameKeyType textEntryMapDisplayID = NAMEKEY_INVALID;
 static NameKeyType buttonBackID = NAMEKEY_INVALID;
 static NameKeyType buttonStartID = NAMEKEY_INVALID;
-static NameKeyType buttonRandomizeID = NAMEKEY_INVALID;
 static NameKeyType buttonChatID = NAMEKEY_INVALID;
 static NameKeyType buttonSelectMapID = NAMEKEY_INVALID;
 static NameKeyType checkboxLimitSuperweaponsID = NAMEKEY_INVALID;
@@ -134,10 +133,11 @@ static NameKeyType windowMapID = NAMEKEY_INVALID;
 static GameWindow *parentLanGameOptions = nullptr;
 static GameWindow *buttonBack = nullptr;
 static GameWindow *buttonStart = nullptr;
-static GameWindow *buttonRandomize = nullptr;
-// How many times the host pressed Randomize in this
+// How many times the host rolled /randomize in this
 // lobby; announced with every roll so re-rolling is visible to everyone present.
 static Int s_randomizeCount = 0;
+// Cleared while the match start is under way, like the start button.
+static Bool s_randomizeAllowed = TRUE;
 static GameWindow *buttonSelectMap = nullptr;
 static GameWindow *buttonChat = nullptr;
 static GameWindow *textEntryChat = nullptr;
@@ -424,8 +424,7 @@ void LANEnableStartButton(Bool enabled)
 {
 	buttonStart->winEnable(enabled);
 	buttonSelectMap->winEnable(enabled);
-	if (buttonRandomize)
-		buttonRandomize->winEnable(enabled); // no roll while the match start is under way
+	s_randomizeAllowed = enabled; // no roll while the match start is under way
 }
 
 static void handleColorSelection(int index)
@@ -713,7 +712,6 @@ void InitLanGameGadgets()
 	parentLanGameOptionsID = TheNameKeyGenerator->nameToKey( "LanGameOptionsMenu.wnd:LanGameOptionsMenuParent" );
 	buttonBackID = TheNameKeyGenerator->nameToKey( "LanGameOptionsMenu.wnd:ButtonBack" );
 	buttonStartID = TheNameKeyGenerator->nameToKey( "LanGameOptionsMenu.wnd:ButtonStart" );
-	buttonRandomizeID = TheNameKeyGenerator->nameToKey( "LanGameOptionsMenu.wnd:ButtonRandomize" );
 	textEntryChatID = TheNameKeyGenerator->nameToKey( "LanGameOptionsMenu.wnd:TextEntryChat" );
 	textEntryMapDisplayID = TheNameKeyGenerator->nameToKey( "LanGameOptionsMenu.wnd:TextEntryMapDisplay" );
 	listboxChatWindowLanGameID = TheNameKeyGenerator->nameToKey( "LanGameOptionsMenu.wnd:ListboxChatWindowLanGame" );
@@ -732,9 +730,6 @@ void InitLanGameGadgets()
 	DEBUG_ASSERTCRASH(buttonSelectMap, ("Could not find the buttonSelectMap"));
 	buttonStart = TheWindowManager->winGetWindowFromId( parentLanGameOptions,buttonStartID  );
 	DEBUG_ASSERTCRASH(buttonStart, ("Could not find the buttonStart"));
-	buttonRandomize = TheWindowManager->winGetWindowFromId( parentLanGameOptions, buttonRandomizeID ); // absent from older .wnd layouts
-	if (buttonRandomize)
-		buttonRandomize->winSetText(TheGameText->FETCH_OR_SUBSTITUTE("GUI:Randomize", L"Randomize")); // no .csf change needed
 	buttonBack = TheWindowManager->winGetWindowFromId( parentLanGameOptions,  buttonBackID);
 	DEBUG_ASSERTCRASH(buttonBack, ("Could not find the buttonBack"));
 	listboxChatWindowLanGame = TheWindowManager->winGetWindowFromId( parentLanGameOptions, listboxChatWindowLanGameID );
@@ -838,7 +833,6 @@ void DeinitLanGameGadgets()
 	buttonSelectMap = nullptr;
 	buttonStart = nullptr;
 	buttonBack = nullptr;
-	buttonRandomize = nullptr;
 	listboxChatWindowLanGame = nullptr;
 	textEntryChat = nullptr;
 	textEntryMapDisplay = nullptr;
@@ -864,15 +858,51 @@ void DeinitLanGameGadgets()
 //-------------------------------------------------------------------------------------------------
 /** Initialize the Lan Game Options Menu */
 //-------------------------------------------------------------------------------------------------
+// /randomize: the host resolves every slot left on Random, broadcasts the new options and tells the room.
+// Returns TRUE when the line was the command, so it is not sent as chat.
+static Bool handleLanRandomizeCommand( const UnicodeString& text )
+{
+	if (text.compareNoCase(L"/randomize") != 0)
+		return FALSE;
+	if (!TheLAN->AmIHost())
+	{
+		GadgetListBoxAddEntryText(listboxChatWindowLanGame, UnicodeString(L"Randomize: Only the host can roll."), chatSystemColor, -1, 0);
+		return TRUE;
+	}
+	if (!s_randomizeAllowed)
+	{
+		GadgetListBoxAddEntryText(listboxChatWindowLanGame, UnicodeString(L"Randomize: Not now, the match is starting."), chatSystemColor, -1, 0);
+		return TRUE;
+	}
+	std::vector<RandomSlotAssignment> changes;
+	performRandomAssign(TheLAN->GetMyGame(), changes);
+	if (changes.empty())
+	{
+		TheLAN->RequestChat(TheGameText->FETCH_OR_SUBSTITUTE("GUI:RandomizeNothingToDo", L"Randomize: every slot already has a faction, color and start position"), LANAPIInterface::LANCHAT_SYSTEM);
+		return TRUE;
+	}
+	TheLAN->GetMyGame()->resetAccepted(); // settings changed, so everyone accepts again
+	TheLAN->RequestGameOptions(GenerateGameOptionsString(), true);
+	lanUpdateSlotList();
+
+	++s_randomizeCount;
+	UnicodeString strInform;
+	strInform.format(TheGameText->FETCH_OR_SUBSTITUTE("GUI:HostRandomizedSlots", L"Randomize: the host resolved the random factions, colors and start positions (roll %d)"), s_randomizeCount);
+	TheLAN->RequestChat(strInform, LANAPIInterface::LANCHAT_SYSTEM);
+	return TRUE;
+}
+
 #if defined(GENONLINE)
 static Bool s_lanGameOptionsMenuOpen = FALSE;
 
-// The LAN game setup has no commands, so a trimmed non-empty line is sent.
+// The only LAN game setup command is /randomize; any other trimmed non-empty line is sent.
 Bool LanGameOptionsMenuSubmitChatLine( UnicodeString text )
 {
 	text.trim();
 	if (!s_lanGameOptionsMenuOpen || TheLAN == nullptr || text.isEmpty())
 		return FALSE;
+	if (handleLanRandomizeCommand(text))
+		return TRUE;
 
 	TheLAN->RequestChat(text, LANAPIInterface::LANCHAT_NORMAL);
 	return TRUE;
@@ -882,6 +912,7 @@ Bool LanGameOptionsMenuSubmitChatLine( UnicodeString text )
 void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
 {
 	s_randomizeCount = 0;
+	s_randomizeAllowed = TRUE;
 #if defined(GENONLINE)
 	s_lanGameOptionsMenuOpen = TRUE;
 #endif
@@ -948,8 +979,6 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
 		//DEBUG_LOG(("LanGameOptionsMenuInit(): map is %s", TheLAN->GetMyGame()->getMap().str()));
 		buttonStart->winSetText(TheGameText->fetch("GUI:Accept"));
 		buttonSelectMap->winEnable( FALSE );
-		if (buttonRandomize)
-			buttonRandomize->winEnable( FALSE );
     checkboxLimitSuperweapons->winEnable( FALSE ); // Can look but only host can touch
     comboBoxStartingCash->winEnable( FALSE );      // Ditto
 		TheLAN->GetMyGame()->setMapCRC( TheLAN->GetMyGame()->getMapCRC() );		// force a recheck
@@ -1312,7 +1341,7 @@ WindowMsgHandledType LanGameOptionsMenuSystem( GameWindow *window, UnsignedInt m
 					// Clean up the text (remove leading/trailing chars, etc)
 					txtInput.trim();
 					// Echo the user's input to the chat window
-					if (!txtInput.isEmpty())
+					if (!txtInput.isEmpty() && !handleLanRandomizeCommand(txtInput))
 					{
 						TheLAN->RequestPlayerChat(txtInput);
 					}
@@ -1343,31 +1372,6 @@ WindowMsgHandledType LanGameOptionsMenuSystem( GameWindow *window, UnsignedInt m
 						EnableAcceptControls(TRUE, TheLAN->GetMyGame(), comboBoxPlayer, comboBoxColor, comboBoxPlayerTemplate,
 							comboBoxTeam, buttonAccept, buttonStart, buttonMapStartPosition);
 
-					}
-				}
-				else if ( controlID == buttonRandomizeID )
-				{
-					// Host-only Randomize: resolve the random slots,
-					// broadcast the new options and tell the room it happened.
-					if (TheLAN->AmIHost())
-					{
-						std::vector<RandomSlotAssignment> changes;
-						performRandomAssign(TheLAN->GetMyGame(), changes);
-						if (changes.empty())
-						{
-							TheLAN->RequestChat(TheGameText->FETCH_OR_SUBSTITUTE("GUI:RandomizeNothingToDo", L"Randomize: every slot already has a faction, color and start position"), LANAPIInterface::LANCHAT_SYSTEM);
-						}
-						else
-						{
-							TheLAN->GetMyGame()->resetAccepted(); // settings changed, so everyone accepts again
-							TheLAN->RequestGameOptions(GenerateGameOptionsString(), true);
-							lanUpdateSlotList();
-
-							++s_randomizeCount;
-							UnicodeString strInform;
-							strInform.format(TheGameText->FETCH_OR_SUBSTITUTE("GUI:HostRandomizedSlots", L"Randomize: the host resolved the random factions, colors and start positions (roll %d)"), s_randomizeCount);
-							TheLAN->RequestChat(strInform, LANAPIInterface::LANCHAT_SYSTEM);
-						}
 					}
 				}
         else if ( controlID == checkboxLimitSuperweaponsID )
@@ -1475,7 +1479,7 @@ WindowMsgHandledType LanGameOptionsMenuSystem( GameWindow *window, UnsignedInt m
 					// Clean up the text (remove leading/trailing chars, etc)
 					txtInput.trim();
 					// Echo the user's input to the chat window
-					if (!txtInput.isEmpty())
+					if (!txtInput.isEmpty() && !handleLanRandomizeCommand(txtInput))
 					{
 						TheLAN->RequestPlayerChat(txtInput);
 					}
