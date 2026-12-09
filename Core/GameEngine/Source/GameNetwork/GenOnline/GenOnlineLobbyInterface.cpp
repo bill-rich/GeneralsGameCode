@@ -541,6 +541,39 @@ void GenOnlineLobbyInterface::UpdateCurrentLobby_AIStartPos(int slot, int startp
 	InvokeLobbyUpdate(SingleSlotUpdate(update));
 }
 
+void GenOnlineLobbyInterface::UpdateCurrentLobby_RandomizedSlots(const std::vector<RandomSlotAssignment>& changes, std::function<void(bool bSuccess)> onDone)
+{
+	// The team is never sent: the roll does not touch it.
+	GenOnlineRealtime::UpdateSlotsRequest request;
+	for (const RandomSlotAssignment& change : changes)
+	{
+		GenOnlineRealtime::SlotUpdate update;
+		update.index = change.slotIndex;
+		if (change.side != -1)
+			update.side = change.side;
+		if (change.color != -1)
+			update.color = change.color;
+		if (change.startPos != -1)
+			update.start_position = change.startPos;
+		request.slots.push_back(update);
+	}
+	const uint64_t joinGeneration = GetLobbyJoinGeneration();
+	InvokeLobbyHub(request, [onDone, joinGeneration](const GenOnlineRealtime::InvokeOutcome& outcome)
+		{
+			// An answer that arrives after the host left belongs to that stay in the lobby, even when the host rejoined the same one, so neither its failure nor onDone reaches the current one.
+			GenOnlineLobbyInterface* pLobbyNow = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+			if (pLobbyNow == nullptr || pLobbyNow->GetLobbyJoinGeneration() != joinGeneration)
+				return;
+			if (!outcome.Succeeded())
+			{
+				NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] %s failed: %s", GenOnlineRealtime::UpdateSlotsRequest::METHOD, outcome.delivered ? outcome.Code().c_str() : outcome.transportError.c_str());
+				pLobbyNow->ShowRealtimeLobbyFailure(outcome);
+			}
+			if (onDone)
+				onDone(outcome.Succeeded());
+		});
+}
+
 void GenOnlineLobbyInterface::UpdateCurrentLobbyMaxCameraHeight(uint16_t maxCameraHeight)
 {
 	if (IsHost())

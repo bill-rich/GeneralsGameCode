@@ -76,6 +76,7 @@
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/NAT.h"
 #include "GameNetwork/GUIUtil.h"
+#include "GameNetwork/RandomAssign.h"
 #include "Common/LocalApiLobby.h"
 #include "GameNetwork/GameSpy/GSConfig.h"
 
@@ -184,6 +185,7 @@ static NameKeyType buttonBackID = NAMEKEY_INVALID;
 static NameKeyType buttonStartID = NAMEKEY_INVALID;
 static NameKeyType buttonChatID = NAMEKEY_INVALID;
 static NameKeyType buttonSelectMapID = NAMEKEY_INVALID;
+static NameKeyType buttonRandomizeID = NAMEKEY_INVALID;
 static NameKeyType windowMapID = NAMEKEY_INVALID;
 
 static NameKeyType windowMapSelectMapID = NAMEKEY_INVALID;
@@ -197,6 +199,11 @@ static GameWindow *parentWOLGameSetup = nullptr;
 static GameWindow *buttonBack = nullptr;
 static GameWindow *buttonStart = nullptr;
 static GameWindow *buttonSelectMap = nullptr;
+static GameWindow *buttonRandomize = nullptr;
+// How many times the host pressed Randomize in this lobby; announced with every roll so re-rolling is visible to everyone present.
+static Int s_randomizeCount = 0;
+// The button stays disabled while the service has not answered a roll.
+static Bool s_randomizeInFlight = FALSE;
 static GameWindow *buttonChat = nullptr;
 static GameWindow *textEntryChat = nullptr;
 static GameWindow *textEntryMapDisplay = nullptr;
@@ -507,10 +514,9 @@ static void savePlayerInfo()
 			GenOnlineGameSlot *slot = TheGenOnlineGame->getGameSpySlot(slotNum);
 			if (slot)
 			{
-				// save off some prefs
+				// Colour and faction are saved by savePendingChoices once the service confirms a pick; the slot may hold
+				// a value the player never chose, such as a host Randomize roll.
 				CustomMatchPreferences pref;
-				pref.setPreferredColor(slot->getColor());
-				pref.setPreferredFaction(slot->getPlayerTemplate());
 				if (TheGenOnlineGame->amIHost())
 				{
 					pref.setPreferredMap(TheGenOnlineGame->getMap());
@@ -2481,6 +2487,7 @@ void GenOnlineInitGameGadgets()
 	GenOnlineListboxGameSetupChatID = TheNameKeyGenerator->nameToKey( "GameSpyGameOptionsMenu.wnd:ListboxChatWindowGameSpyGameSetup" );
 	buttonChatID = TheNameKeyGenerator->nameToKey( "GameSpyGameOptionsMenu.wnd:ButtonEmote" ); // TODO Rename ButtonEmote to ButtonChat in .wnd file
 	buttonSelectMapID = TheNameKeyGenerator->nameToKey( "GameSpyGameOptionsMenu.wnd:ButtonSelectMap" );
+	buttonRandomizeID = TheNameKeyGenerator->nameToKey( "GameSpyGameOptionsMenu.wnd:ButtonRandomize" );
 	checkBoxUseStatsID = TheNameKeyGenerator->nameToKey( "GameSpyGameOptionsMenu.wnd:CheckBoxUseStats" );
 	windowMapID = TheNameKeyGenerator->nameToKey( "GameSpyGameOptionsMenu.wnd:MapWindow" );
   checkBoxLimitSuperweaponsID = TheNameKeyGenerator->nameToKey("GameSpyGameOptionsMenu.wnd:CheckboxLimitSuperweapons");
@@ -2494,6 +2501,9 @@ void GenOnlineInitGameGadgets()
 	parentWOLGameSetup = TheWindowManager->winGetWindowFromId( nullptr, parentWOLGameSetupID );
 	buttonChat = TheWindowManager->winGetWindowFromId( parentWOLGameSetup,buttonChatID  );
 	buttonSelectMap = TheWindowManager->winGetWindowFromId( parentWOLGameSetup,buttonSelectMapID  );
+	buttonRandomize = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, buttonRandomizeID ); // absent from older .wnd layouts
+	if (buttonRandomize)
+		buttonRandomize->winSetText(TheGameText->FETCH_OR_SUBSTITUTE("GUI:Randomize", L"Randomize")); // no .csf change needed
 	checkBoxUseStats = TheWindowManager->winGetWindowFromId( parentWOLGameSetup, checkBoxUseStatsID );
 	buttonStart = TheWindowManager->winGetWindowFromId( parentWOLGameSetup,buttonStartID  );
 	if (buttonStart != nullptr)
@@ -2773,6 +2783,7 @@ void GenOnlineDeinitGameGadgets()
 	parentWOLGameSetup = nullptr;
 	buttonChat = nullptr;
 	buttonSelectMap = nullptr;
+	buttonRandomize = nullptr;
 	buttonStart = nullptr;
 	buttonBack = nullptr;
 	GenOnlineListboxGameSetupChat = nullptr;
@@ -2839,6 +2850,8 @@ static Bool s_gameSetupMenuOpen = FALSE;
 void GenOnlineGameSetupMenuInit( WindowLayout *layout, void *userData )
 {
 	s_gameSetupMenuOpen = TRUE;
+	s_randomizeCount = 0;
+	s_randomizeInFlight = FALSE;
 	GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
 	if (pLobbyInterface == nullptr)
 	{
@@ -3157,6 +3170,8 @@ void GenOnlineGameSetupMenuInit( WindowLayout *layout, void *userData )
 		}
 		buttonStart->winSetText(TheGameText->fetch("GUI:Accept"));
 		buttonStart->winEnable( FALSE );
+		if (buttonRandomize)
+			buttonRandomize->winEnable( FALSE );
 		// GenOnline @feature arcticdolphin 02/12/2026 Players open the map selector to suggest a map in the chat.
 		buttonSelectMap->winEnable( pLobbyInterface->CanSuggestMap() );
 		if (pLobbyInterface->CanSuggestMap())
@@ -3533,6 +3548,10 @@ static void UpdateStartControls()
 	comboBoxStartingCash->winEnable(canChangeSettings && settingsOpen && !statsLocked);
 	checkBoxLimitSuperweapons->winEnable(canChangeSettings && settingsOpen && !statsLocked);
 	checkBoxLimitArmies->winEnable(canChangeSettings && settingsOpen && !statsLocked);
+	if (buttonRandomize != nullptr)
+	{
+		buttonRandomize->winEnable(isHost && canChangeSettings && phase == EStartPhase::Idle && !statsLocked && !s_randomizeInFlight);
+	}
 	if (checkBoxAllowObservers != nullptr)
 	{
 		checkBoxAllowObservers->winEnable(canChangeSettings && settingsOpen);
@@ -4248,6 +4267,53 @@ WindowMsgHandledType GenOnlineGameSetupMenuSystem( GameWindow *window, UnsignedI
 					GenOnlineMapSelectLayout->runInit();
 					GenOnlineMapSelectLayout->hide( FALSE );
 					GenOnlineMapSelectLayout->bringForward();
+				}
+				else if ( controlID == buttonRandomizeID )
+				{
+					// Host-only Randomize. The service owns the slots, so the roll is computed on a scratch copy,
+					// only the slots it changed are sent, and the room is told once the service accepted them.
+					GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+					if (pLobbyInterface == nullptr || !pLobbyInterface->IsHost() || TheGenOnlineGame == nullptr || s_randomizeInFlight)
+					{
+						break;
+					}
+					GameSlot saved[MAX_SLOTS];
+					Int i;
+					for (i = 0; i < MAX_SLOTS; ++i)
+					{
+						if (TheGenOnlineGame->getSlot(i))
+							saved[i] = *TheGenOnlineGame->getSlot(i);
+					}
+					std::vector<RandomSlotAssignment> changes;
+					performRandomAssign(TheGenOnlineGame, changes);
+					for (i = 0; i < MAX_SLOTS; ++i)
+					{
+						if (TheGenOnlineGame->getSlot(i))
+							*TheGenOnlineGame->getSlot(i) = saved[i];
+					}
+
+					std::shared_ptr<WebSocket> pWS = GenOnlineServicesManager::GetWebSocket();
+					if (changes.empty())
+					{
+						UnicodeString strNothing = TheGameText->FETCH_OR_SUBSTITUTE("GUI:RandomizeNothingToDo", L"Randomize: every slot already has a faction, color and start position");
+						if (pWS != nullptr)
+							pWS->SendData_LobbyChatMessage(strNothing, false, true, true);
+						break;
+					}
+					s_randomizeInFlight = TRUE;
+					// The lobby interface drops an answer that arrives after the host left; the next lobby's Init resets the state.
+					pLobbyInterface->UpdateCurrentLobby_RandomizedSlots(changes, [](bool bSuccess)
+						{
+							s_randomizeInFlight = FALSE;
+							if (!bSuccess)
+								return;
+							++s_randomizeCount;
+							UnicodeString strInform;
+							strInform.format(TheGameText->FETCH_OR_SUBSTITUTE("GUI:HostRandomizedSlots", L"Randomize: the host resolved the random factions, colors and start positions (roll %d)"), s_randomizeCount);
+							std::shared_ptr<WebSocket> pWS = GenOnlineServicesManager::GetWebSocket();
+							if (pWS != nullptr)
+								pWS->SendData_LobbyChatMessage(strInform, false, true, true);
+						});
 				}
 				else if ( controlID == buttonStartID )
 				{

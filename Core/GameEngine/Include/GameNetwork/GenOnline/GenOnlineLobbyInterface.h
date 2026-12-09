@@ -5,6 +5,7 @@
 #include "GenOnlineRoomsInterface.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeLobbyStart.h"
 #include "GameNetwork/GameInfo.h"
+#include "GameNetwork/RandomAssign.h"
 #include <chrono>
 #include "Common/PlayerList.h"
 #include "Common/Player.h"
@@ -307,6 +308,10 @@ public:
 	void UpdateCurrentLobby_AISide(int slot, int side, int updatedStartPos);
 	void UpdateCurrentLobby_AITeam(int slot, int team);
 	void UpdateCurrentLobby_AIStartPos(int slot, int startpos);
+
+	// Randomize: sends every slot a roll changed in one host request and reports whether the service took it.
+	// An answer that arrives after the host left the lobby is dropped, so onDone may never run.
+	void UpdateCurrentLobby_RandomizedSlots(const std::vector<RandomSlotAssignment>& changes, std::function<void(bool bSuccess)> onDone);
 
 	void UpdateCurrentLobbyMaxCameraHeight(uint16_t maxCameraHeight);
 
