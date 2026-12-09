@@ -369,6 +369,11 @@ public:
 	virtual Bool SetLocalIP( UnsignedInt localIP ) override;																		///< For multiple NIC machines
 	virtual void SetLocalIP( AsciiString localIP ) override;																		///< For multiple NIC machines
 	virtual Bool AmIHost() override;																											///< Am I hosting a game?
+
+	// The faction and colour the local player picked. Once a lobby sets them they are saved as the preferences
+	// instead of the slot's values, which a host /randomize can have rolled; until then the slot's values are saved.
+	void SetLocalPickedPlayerTemplate( Int playerTemplate ) { m_localPickedPlayerTemplate = playerTemplate; m_hasLocalPicks = TRUE; }
+	void SetLocalPickedColor( Int color ) { m_localPickedColor = color; m_hasLocalPicks = TRUE; }
 	virtual UnicodeString GetMyName() override { return m_name; }                 ///< What's my name?
 	virtual LANGameInfo* GetMyGame() override { return m_currentGame; }					      ///< What's my Game?
 	virtual UnsignedInt GetLocalIP() { return m_localIP; }								///< What's my IP?
@@ -404,6 +409,9 @@ protected:
 	UnsignedInt					m_lastResendTime; // in ms
 
 	Bool								m_isInLANMenu;		///< true while we are in a LAN menu (lobby, game options, direct connect)
+	Bool								m_hasLocalPicks;
+	Int									m_localPickedPlayerTemplate;
+	Int									m_localPickedColor;
 	Bool								m_inLobby;											///< Are we in the lobby (not in a game)?
 	LANGameInfo *				m_currentGame;							///< Pointer to game (setup screen) we are currently in (null for lobby)
 	//LANGameInfo *m_currentGameInfo;			///< Pointer to game setup info we are currently in.

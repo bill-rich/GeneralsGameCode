@@ -90,6 +90,9 @@ LANAPI::LANAPI() : m_transport(nullptr)
 	m_localIP = 0;
 	m_inLobby = true;
 	m_isInLANMenu = TRUE;
+	m_hasLocalPicks = FALSE;
+	m_localPickedPlayerTemplate = PLAYERTEMPLATE_RANDOM;
+	m_localPickedColor = -1;
 	m_currentGame = nullptr;
 	m_broadcastAddr = INADDR_BROADCAST;
 	m_directConnectRemoteIP = 0;

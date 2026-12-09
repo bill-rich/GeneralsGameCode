@@ -215,9 +215,10 @@ void LANAPI::OnGameStart()
 	{
 		LANPreferences pref;
 		AsciiString option;
-		option.format("%d", m_currentGame->getLANSlot( m_currentGame->getLocalSlotNum() )->getPlayerTemplate());
+		const LANGameSlot *localSlot = m_currentGame->getLANSlot( m_currentGame->getLocalSlotNum() );
+		option.format("%d", m_hasLocalPicks ? m_localPickedPlayerTemplate : localSlot->getPlayerTemplate());
 		pref["PlayerTemplate"] = option;
-		option.format("%d", m_currentGame->getLANSlot( m_currentGame->getLocalSlotNum() )->getColor());
+		option.format("%d", m_hasLocalPicks ? m_localPickedColor : localSlot->getColor());
 		pref["Color"] = option;
 		if (m_currentGame->amIHost())
     {
@@ -585,9 +586,10 @@ void LANAPI::OnPlayerLeave( UnicodeString player )
 		{
 			LANPreferences pref;
 			AsciiString option;
-			option.format("%d", m_currentGame->getLANSlot( m_currentGame->getLocalSlotNum() )->getPlayerTemplate());
+			const LANGameSlot *localSlot = m_currentGame->getLANSlot( m_currentGame->getLocalSlotNum() );
+			option.format("%d", m_hasLocalPicks ? m_localPickedPlayerTemplate : localSlot->getPlayerTemplate());
 			pref["PlayerTemplate"] = option;
-			option.format("%d", m_currentGame->getLANSlot( m_currentGame->getLocalSlotNum() )->getColor());
+			option.format("%d", m_hasLocalPicks ? m_localPickedColor : localSlot->getColor());
 			pref["Color"] = option;
 			if (m_currentGame->amIHost())
 				pref["Map"] = AsciiStringToQuotedPrintable(m_currentGame->getMap());

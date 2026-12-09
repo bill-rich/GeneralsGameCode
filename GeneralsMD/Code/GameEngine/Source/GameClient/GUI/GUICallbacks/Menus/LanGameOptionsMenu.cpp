@@ -462,6 +462,8 @@ static void handleColorSelection(int index)
 		}
 
 		slot->setColor(color);
+		if (slot->isLocalPlayer())
+			TheLAN->SetLocalPickedColor(color);
 
 		if (myGame->amIHost())
 		{
@@ -501,6 +503,8 @@ static void handlePlayerTemplateSelection(int index)
 
 		Int oldTemplate = slot->getPlayerTemplate();
 		slot->setPlayerTemplate(playerTemplate);
+		if (slot->isLocalPlayer())
+			TheLAN->SetLocalPickedPlayerTemplate(playerTemplate);
 
 		if (oldTemplate == PLAYERTEMPLATE_OBSERVER)
 		{
@@ -913,6 +917,12 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
 {
 	s_randomizeCount = 0;
 	s_randomizeAllowed = TRUE;
+	{
+		// Start from the saved picks, so a roll the player never touches is not saved as theirs.
+		LANPreferences pref;
+		TheLAN->SetLocalPickedPlayerTemplate(pref.getPreferredFaction());
+		TheLAN->SetLocalPickedColor(pref.getPreferredColor());
+	}
 #if defined(GENONLINE)
 	s_lanGameOptionsMenuOpen = TRUE;
 #endif
