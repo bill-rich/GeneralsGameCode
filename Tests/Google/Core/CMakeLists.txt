@@ -21,6 +21,7 @@ set(COREI_GOOGLETEST_SRC
     GameEngine/GameClient/GenOnlineTransitionMissingWindowTest.cpp
     GameEngine/GameClient/GenOnlineWhisperParseTest.cpp
     GameEngine/GameLogic/PathfindHierarchyTest.cpp
+    GameEngine/GameLogic/PathfindOpenHeapTest.cpp
     GameEngine/GameLogic/PathfindTieBreakingTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineSlotValidationTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineLocalApiPipeTest.cpp
